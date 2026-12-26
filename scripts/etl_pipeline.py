@@ -4,6 +4,36 @@ import glob
 import json
 import pandas as pd
 import psycopg
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from pydantic import ValidationError
+from src.validation.models import ForestLoss, FireAlert
+
+OUT_DIR = os.path.join("data", "processed")
+
+
+def validate_rows(rows, model):
+    """Return (valid_dicts, rejected_dicts). Rejected rows include the reason."""
+    valid, rejected = [], []
+    for number, row in enumerate(rows, start=1):
+        try:
+            valid.append(model.model_validate(row).model_dump())
+        except ValidationError as e:
+            reason = "; ".join(
+                f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()
+            )
+            rejected.append({"row_number": number, **row, "reason": reason})
+    return valid, rejected
+
+
+def save_csv(rows, filename):
+    """Write rows to data/processed/<filename>."""
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = os.path.join(OUT_DIR, filename)
+    pd.DataFrame(rows).to_csv(path, index=False)
+    print(f"Saved {len(rows)} rows to {path}")
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,7 +42,10 @@ DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "5432")
 DB_NAME = os.getenv("DB_NAME", "forestwatch")
 DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "forestwatchadmin3@@@")
+DB_PASSWORD = os.getenv("DB_PASSWORD")
+if not DB_PASSWORD:
+    raise SystemExit("DB_PASSWORD is missing. Add it to your .env file.")
+
 
 CONN_STR = f"host={DB_HOST} port={DB_PORT} dbname={DB_NAME} user={DB_USER} password={DB_PASSWORD}"
 
@@ -77,37 +110,35 @@ def run_etl():
     print("Validated ETL Pipeline finished successfully!")
 
 def ingest_forest_csv(filepath):
+    name = os.path.basename(filepath)
     try:
         df = pd.read_csv(filepath)
-        processed, failed = 0, 0
+        valid, rejected = validate_rows(df.to_dict(orient="records"), ForestLoss)
+
+        save_csv(valid, "forest_loss_clean.csv")
+        save_csv(rejected, "forest_loss_rejected.csv")
+
+        inserted = 0
         with psycopg.connect(CONN_STR) as conn:
             with conn.cursor() as cur:
-                for _, row in df.iterrows():
-                    try:
-                        area = float(row['area_ha'])
-                        if not is_valid_forest_loss(area):
-                            failed += 1
-                            continue
-
-                        cur.execute(
-                            """
-                            INSERT INTO forest_loss (region, country, year, area_ha)
-                            VALUES (%s, %s, %s, %s)
-                            ON CONFLICT (region, country, year) DO NOTHING;
-                            """,
-                            (row['region'], row['country'], int(row['year']), area)
-                        )
-                        if cur.rowcount > 0:
-                            processed += 1
-                    except Exception:
-                        failed += 1
+                for row in valid:
+                    cur.execute(
+                        """
+                        INSERT INTO forest_loss (region, country, year, area_ha)
+                        VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (region, country, year) DO NOTHING;
+                        """,
+                        (row["region"], row["country"], row["year"], row["area_ha"]),
+                    )
+                    inserted += cur.rowcount
             conn.commit()
-        status = "SUCCESS" if failed == 0 else "PARTIAL"
-        log_validation(os.path.basename(filepath), processed, failed, status)
-        print(f"Loaded {processed} new records from '{os.path.basename(filepath)}' (Failed/Skipped: {failed}).")
+
+        status = "SUCCESS" if not rejected else "PARTIAL"
+        log_validation(name, inserted, len(rejected), status)
+        print(f"{name}: {len(valid)} valid, {len(rejected)} rejected, {inserted} new in DB.")
     except Exception as e:
         print(f"Failed processing {filepath}: {e}")
-        log_validation(os.path.basename(filepath), 0, 0, "FAILED")
+        log_validation(name, 0, 0, "FAILED")
 
 def ingest_fire_csv(filepath):
     try:
