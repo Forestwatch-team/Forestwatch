@@ -15,13 +15,15 @@ The system loads two public data sources into a PostgreSQL database (hosted on S
 
 1. Clone the repository: `git clone https://github.com/Forestwatch-team/Forestwatch.git`
 2. Install dependencies (Python 3.12 or newer): `python -m pip install -r requirements.txt`. To run the tests also install `requirements-dev.txt`.
-3. Create a file named `.env` in the project root with these five settings: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. Ask the team for the values. Never commit this file.
+3. Create a file named `.env` in the project root with these six settings: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `FIRMS_MAP_KEY`. The last one is your NASA FIRMS API key and is only needed to download new fire data. Ask the team for the values. Never commit this file.
 
 ## 4. How to run
 
 - **Dashboard:** `python -m streamlit run app.py`
 - **Tests:** `python -m pytest -v`
 - **Data pipeline (team members only):** `python scripts/etl_pipeline.py`. It needs the data source keys in your `.env`.
+- **Download latest fire data:** `python scripts/fetch_firms.py`. It downloads the last 5 days of VIIRS NOAA-20 detections for Australia from the NASA FIRMS API, cleans them, validates every row, and saves `data/processed/firms_api_clean.csv` (rejected rows go to `firms_api_rejected.csv`).
+- **Explore the downloaded data:** `python scripts/eda_firms.py`. It prints detections per day and average fire power (FRP) by confidence, and saves a chart to `data/processed/fires_per_day.png`.
 
 **Warning:** `scripts/init_db.py` rebuilds the tables from `sql/schema.sql`. Run it only on an empty test database, never on the shared database.
 
@@ -31,7 +33,7 @@ The system loads two public data sources into a PostgreSQL database (hosted on S
 - `src/config.py`: reads settings from `.env`
 - `src/database/`: database connection (`db.py`) and read-only queries (`queries.py`)
 - `src/visualization/`: chart helpers
-- `scripts/`: ETL pipeline and helper scripts
+- `scripts/`: ETL pipeline (`etl_pipeline.py`), FIRMS API download (`fetch_firms.py`), exploratory analysis (`eda_firms.py`) and helper scripts
 - `sql/`: database schema
 - `tests/`: automated tests
 - `docs/`: user manual
@@ -66,11 +68,12 @@ Four automated tests pass (checked 2 November 2026). Manual checks of the dashbo
 | Database schema and data loading (team) | Completed for 13 to 17 October 2026 data |
 | Dashboard (5 tabs, real Supabase data) | Completed |
 | Automated tests (4) | Completed |
+| FIRMS API download and EDA scripts | Completed |
 | Testing report | Completed |
 | 12-month fire data load | Planned |
-| Public deployment | Planned |
+| Public deployment | Completed |
 | Final submission pack | In progress |
 
 ## 10. Live demo
 
-Not deployed yet.
+Live dashboard: https://forest-watch-oz.streamlit.app/
