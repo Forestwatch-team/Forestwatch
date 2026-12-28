@@ -1,21 +1,4 @@
-# Ignore sensitive credentials
-.env
-
-# Ignore Python virtual environment
-.venv/
-
-# Ignore compiled Python cache files
-__pycache__/
-*.pyc
-
-# Ignore OS temporary files
-.DS_Store
-Thumbs.db
-ForestWatch_submission.zip
-
-
-@"
-# Secrets
+﻿# Secrets
 .env
 .streamlit/secrets.toml
 
@@ -29,16 +12,10 @@ __pycache__/
 # OS files
 .DS_Store
 Thumbs.db
+~$*
 
 # Data and outputs (never commit)
-data/raw/
-data/processed/
+data/
 backups/
 logs/
-scripts/firms/
-scripts/gfw/
-scripts/firms_*
-scripts/gfw_*
 ForestWatch_submission.zip
-"@ | Set-Content .gitignore -Encoding utf8
-~$*
