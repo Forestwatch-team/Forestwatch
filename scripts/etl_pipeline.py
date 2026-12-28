@@ -12,7 +12,6 @@ from src.validation.models import ForestLoss, FireAlert
 
 OUT_DIR = os.path.join("data", "processed")
 
-
 def validate_rows(rows, model):
     """Return (valid_dicts, rejected_dicts). Rejected rows include the reason."""
     valid, rejected = [], []
@@ -25,7 +24,6 @@ def validate_rows(rows, model):
             )
             rejected.append({"row_number": number, **row, "reason": reason})
     return valid, rejected
-
 
 def save_csv(rows, filename):
     """Write rows to data/processed/<filename>."""
@@ -45,7 +43,6 @@ DB_USER = os.getenv("DB_USER", "postgres")
 DB_PASSWORD = os.getenv("DB_PASSWORD")
 if not DB_PASSWORD:
     raise SystemExit("DB_PASSWORD is missing. Add it to your .env file.")
-
 
 CONN_STR = f"host={DB_HOST} port={DB_PORT} dbname={DB_NAME} user={DB_USER} password={DB_PASSWORD}"
 
@@ -96,10 +93,13 @@ def run_etl():
     if os.path.exists(sample_fire):
         ingest_fire_csv(sample_fire)
 
-    # 2. Ingest FIRMS API CSV files
-    firms_files = glob.glob(os.path.join("scripts", "**", "firms_*.csv"), recursive=True) + glob.glob(os.path.join("scripts", "firms_*.csv"))
-    for ffile in set(firms_files):
-        ingest_firms_csv(ffile)
+    # 2. Ingest FIRMS API CSV file (Australia data from fetch_firms.py)
+    firms_files = [os.path.join("data", "processed", "firms_api_clean.csv")]
+    for ffile in firms_files:
+        if os.path.exists(ffile):
+            ingest_firms_csv(ffile)
+        else:
+            print(f"FIRMS file not found: {ffile}. Run fetch_firms.py first.")
 
     # 3. Ingest GFW API JSON files
     gfw_files = glob.glob(os.path.join("scripts", "**", "gfw_*.json"), recursive=True) + glob.glob(os.path.join("scripts", "gfw_*.json"))

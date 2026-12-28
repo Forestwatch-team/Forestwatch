@@ -4,3 +4,6 @@ plotly
 psycopg[binary]
 python-dotenv
 pydantic>=2.5,<3
+requests
+pydantic-settings
+matplotlib
